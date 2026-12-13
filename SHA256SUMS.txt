@@ -1,0 +1,10 @@
+Official Gradle 9.9.4 binary distribution (gradle-9.9.4-bin.zip)
+SHA-256: b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b
+Source: https://gradle.org/release-checksums/
+
+Official Gradle Wrapper JAR for Gradle 9.9.4
+Expected SHA-256: 621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8
+Source: https://gradle.org/release-checksums/
+Pinned Gradle release commit: https://github.com/gradle/gradle/commit/2ba2e7612d71111c28a471d1c68e0a7bf8605a7c
+
+Important: Before PREPARE-PUBLIC-RELEASE.bat completes, this source archive contains a temporary YT Flow bootstrap JAR. The preparation script downloads the official Wrapper JAR, checks it against the Expected SHA-256 above, replaces the temporary JAR and removes GradleWrapperMain.java.

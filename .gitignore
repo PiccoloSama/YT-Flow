@@ -1,0 +1,31 @@
+# Android Studio / Gradle local state
+.gradle/
+.idea/
+.kotlin/
+**/build/
+**/.cxx/
+.externalNativeBuild/
+local.properties
+*.iml
+.DS_Store
+Thumbs.db
+captures/
+*.hprof
+hs_err_pid*
+
+# Distribution assets are attached to GitHub Releases, not committed to source
+*.apk
+*.aab
+
+# Signing material and local secrets - NEVER commit these
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+keystore.properties
+secrets.properties
+.env
+.env.*
+google-services.json
