@@ -1,0 +1,21 @@
+
+name: Gradle Wrapper validation
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  wrapper-validation:
+    name: Verify Gradle Wrapper JAR
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate Wrapper JAR
+        uses: gradle/actions/wrapper-validation@v4
