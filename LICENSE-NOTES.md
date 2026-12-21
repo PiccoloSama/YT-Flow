@@ -29,3 +29,13 @@ Nie jest to oficjalne API YouTube. YouTube może zmieniać lub blokować te para
 ## Home feed in 0.9.6
 
 The Start-tab feed layout is an independent Compose implementation informed by the visible interaction pattern of Flow's Home Feed (large video thumbnail, title, channel identity, and metadata). No Flow home-screen source files or FlowNeuro recommendation-engine code were copied for this UI. The feed obtains actual YouTube search results through this project's existing NewPipe Extractor integration and uses its own category query mapping/cache. It is a lightweight discovery feed, not FlowNeuro's personalized recommendation algorithm.
+
+
+## Native VISIONOS playback fallback in YT Flow 0.9.18
+
+The `VISIONOS` InnerTube client profile and its placement in the direct-stream fallback sequence are based on the public Flow-Tube/Flow implementation (GPL-3.0), particularly `app/src/main/java/io/github/aedev/flow/innertube/models/YouTubeClient.kt` and `app/src/main/java/io/github/aedev/flow/player/stream/ClientLadder.kt` in the upstream repository: https://github.com/Flow-Tube/Flow. The matching media-request User-Agent and the browser-family request headers for `TVHTML5` were also checked against `app/src/main/java/io/github/aedev/flow/player/datasource/GoogleVideoRequestPolicy.kt`. YT Flow's request and response parsing are implemented in its own `TizenFallbackStreamResolver.kt` and `PlaybackService.kt`; this update does not copy the full Flow player, SABR subsystem, or UI. The source remains under GPL-3.0 and this provenance notice is retained with the source distribution.
+
+
+## Direct ANDROID_VR format attempt in YT Flow 0.9.20
+
+The additional `ANDROID_VR` client profile (client ID/version and User-Agent) was checked against the public Flow-Tube/Flow GPL-3.0 source, particularly `app/src/main/java/io/github/aedev/flow/innertube/models/YouTubeClient.kt`: https://github.com/Flow-Tube/Flow. Its position after VISIONOS and before TV_TIZEN is YT Flow's own fallback policy, not a claim about Flow's full client-ladder order. The request/response handling in YT Flow remains its own implementation. This change does not port Flow's WEB/MWEB PO-token attestation or SABR subsystem.

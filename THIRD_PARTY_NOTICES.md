@@ -15,10 +15,13 @@ YT Flow includes or depends on the following third-party projects. Their names a
 | Coil | 3.6.3 | Apache License 2.0; https://coil-kt.github.io/coil/ |
 | Kotlin Compose plugin | 2.5.0 | Apache License 2.0; https://kotlinlang.org/ |
 | Kotlin Coroutines Android | 1.11.0 | Apache License 2.0; https://github.com/Kotlin/kotlinx.coroutines |
-| Flow-Tube/Flow reference implementation | v3.0.5 / referenced upstream source | GPL-3.0; https://github.com/Flow-Tube/Flow |
+| Flow-Tube/Flow reference implementation | v3.0.5 and public main source (commit `8e572818aca03b4a9ba481d24354baacdd74421a`) | GPL-3.0; https://github.com/Flow-Tube/Flow |
 
 The full Apache License 2.0 text is included at `LICENSES/Apache-2.0.txt`. The full GNU GPL version 3 text is included in the repository root as `LICENSE`.
 
-The YT Flow TV_TIZEN fallback and DASH manifest contain adaptations based on GPL-3.0 source from Flow. See `LICENSE-NOTES.md` for source-file links and provenance. The corresponding source for YT Flow modifications is provided in this repository.
+The YT Flow TV_TIZEN/VISIONOS fallback and DASH manifest contain adaptations based on GPL-3.0 source and client-profile behavior from Flow. See `LICENSE-NOTES.md` for source-file links and provenance. The corresponding source for YT Flow modifications is provided in this repository.
 
 This notice is not legal advice and may not list every transitive artifact. Before redistributing a release, review the dependency graph and each artifact's license metadata.
+
+
+For the 0.9.20 Android VR direct-client profile and its position after VISIONOS, YT Flow consults the public Flow-Tube/Flow GPL-3.0 implementation, particularly `app/src/main/java/io/github/aedev/flow/innertube/models/YouTubeClient.kt` and `app/src/main/java/io/github/aedev/flow/player/stream/ClientLadder.kt`: https://github.com/Flow-Tube/Flow. YT Flow implements its own request/response path. This does not include Flow's full WEB/MWEB PO-token attestation or SABR player implementation.

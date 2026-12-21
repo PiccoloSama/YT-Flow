@@ -1,14 +1,10 @@
-# YT Flow 0.9.9 – playback controls test
+# Next step – YT Flow 0.9.29
 
-Build the project in Android Studio and test the following on a physical Android device:
+Version 0.9.29 is a focused system PiP correction based on 0.9.28.
 
-1. Open a normal video and confirm the center Play/Pause button is visible initially.
-2. Tap the left on-video control. Playback should jump back exactly 10 seconds (not the Media3 default seek increment).
-3. Tap the right on-video control. Playback should jump forward exactly 10 seconds and not seek past a known media duration.
-4. Start playback and do not touch the screen. The overlay controls should disappear after about four seconds.
-5. Tap the video while the overlay is hidden. Controls should reappear.
-6. Tap Play/Pause and use the volume slider. Recent interaction should restart the auto-hide timer.
-7. Pause the video. Controls should remain visible while paused.
-8. Confirm the bottom-left Play/Pause and volume controls, quality dialog, fullscreen, Home feed, mini-player, Android Kids fallback, and background audio/video behavior remain unchanged.
+- PiP now renders a video-only, full-window Media3 PlayerView attached to the existing service MediaController. It does not scale the normal app screen and its small in-app player card into the PiP window.
+- PiP uses `RESIZE_MODE_FIT` to show the full decoded frame within the aspect ratio calculated by Media3.
+- Dismissing the system PiP window stops playback and clears the active media item. Tapping the PiP window to return to the app does not stop playback.
+- Stream extraction and the YouTube WebView fallback were not modified.
 
-The project version is 0.9.9 (versionCode 29). A local full Android build must be completed before publishing a release APK.
+A full Android Gradle build and on-device verification are still required. Test a normal 16:9 video, a portrait video, opening and returning from PiP, and dismissing PiP while checking that playback really stops.

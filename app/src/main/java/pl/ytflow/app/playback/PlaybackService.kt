@@ -2,9 +2,13 @@ package pl.ytflow.app.playback
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.os.Process
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.dash.DashMediaSource
 import androidx.media3.exoplayer.dash.manifest.DashManifestParser
@@ -17,6 +21,7 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import pl.ytflow.app.MainActivity
 import pl.ytflow.app.data.PlaybackDiagnostics
+import pl.ytflow.app.data.SharedHttpClient
 import java.io.ByteArrayInputStream
 import java.nio.charset.StandardCharsets
 
@@ -28,8 +33,6 @@ class PlaybackService : MediaSessionService() {
     companion object {
         const val ACTION_OPEN_PLAYER = "pl.ytflow.app.action.OPEN_PLAYER"
         private const val REQUEST_CODE_OPEN_PLAYER = 6101
-        private const val MERGED_STREAM_SCHEME = "ytflow-merge"
-        private const val CLIENT_STREAM_SCHEME = "ytflow-http"
         private const val DEFAULT_USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 " +
                 "(KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36"
@@ -38,18 +41,35 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
 
-        fun dataSourceFactoryFor(userAgent: String?): DefaultDataSource.Factory {
-            val httpFactory = DefaultHttpDataSource.Factory()
-                .setAllowCrossProtocolRedirects(true)
-            // Flow's Media3 path uses DefaultDataSource for Googlevideo URLs; it does not
-            // replay the TV_TIZEN API User-Agent on the media request. Only set an explicit
-            // UA when a stream explicitly requires one.
+        fun dataSourceFactoryFor(
+            userAgent: String?,
+            includeWebHeaders: Boolean = false,
+        ): DefaultDataSource.Factory {
+            val httpFactory = OkHttpDataSource.Factory(SharedHttpClient.mediaClient)
             userAgent?.takeIf { it.isNotBlank() }?.let { httpFactory.setUserAgent(it) }
+            if (includeWebHeaders) {
+                // Flow's GoogleVideoRequestPolicy sends browser-family headers for TVHTML5
+                // URLs. VisionOS and Android-family clients deliberately do not use these.
+                httpFactory.setDefaultRequestProperties(
+                    mapOf(
+                        "Accept" to "*/*",
+                        "Accept-Encoding" to "identity",
+                        "Origin" to "https://www.youtube.com",
+                        "Referer" to "https://www.youtube.com/",
+                        "Sec-Fetch-Dest" to "empty",
+                        "Sec-Fetch-Mode" to "cors",
+                        "Sec-Fetch-Site" to "cross-site",
+                    )
+                )
+            }
             return DefaultDataSource.Factory(this, httpFactory)
         }
 
-        fun sourceFactoryFor(userAgent: String?): DefaultMediaSourceFactory =
-            DefaultMediaSourceFactory(dataSourceFactoryFor(userAgent))
+        fun sourceFactoryFor(
+            userAgent: String?,
+            includeWebHeaders: Boolean = false,
+        ): DefaultMediaSourceFactory =
+            DefaultMediaSourceFactory(dataSourceFactoryFor(userAgent, includeWebHeaders))
 
         fun dashSourceOrProgressive(
             dataSourceFactory: DefaultDataSource.Factory,
@@ -90,48 +110,52 @@ class PlaybackService : MediaSessionService() {
                 val uri = mediaItem.localConfiguration?.uri
                     ?: return super.createMediaSource(mediaItem)
 
-                if (uri.scheme == CLIENT_STREAM_SCHEME) {
-                    val originalUrl = uri.getQueryParameter("url")
-                        ?: return super.createMediaSource(mediaItem)
-                    val userAgent = uri.getQueryParameter("ua")
-                    val mime = uri.getQueryParameter("mime")
-                    PlaybackDiagnostics.record("MEDIA3", "Creating HTTP source; host=${Uri.parse(originalUrl).host}; mime=${mime ?: "auto"}; customUA=${!userAgent.isNullOrBlank()}")
-                    val sourceItem = mediaItem.buildUpon()
-                        .setUri(originalUrl)
-                        .apply { mime?.takeIf { it.isNotBlank() }?.let { setMimeType(it) } }
-                        .build()
-                    return sourceFactoryFor(userAgent).createMediaSource(sourceItem)
-                }
-
-                if (uri.scheme != MERGED_STREAM_SCHEME) {
+                if (uri.scheme != PlaybackStreamRegistry.SCHEME) {
                     return super.createMediaSource(mediaItem)
                 }
 
-                val videoUrl = uri.getQueryParameter("video")
-                    ?: return super.createMediaSource(mediaItem)
-                val audioUrl = uri.getQueryParameter("audio")
-                    ?: return super.createMediaSource(mediaItem)
-                val videoMime = uri.getQueryParameter("videoMime")
-                val audioMime = uri.getQueryParameter("audioMime")
-                val videoMpd = uri.getQueryParameter("videoMpd")
-                val audioMpd = uri.getQueryParameter("audioMpd")
-                val userAgent = uri.getQueryParameter("ua")
-                PlaybackDiagnostics.record(
-                    "MEDIA3",
-                    "Creating merged TV_TIZEN source; videoHost=${Uri.parse(videoUrl).host}; audioHost=${Uri.parse(audioUrl).host}; " +
-                        "videoDash=${!videoMpd.isNullOrBlank()}; audioDash=${!audioMpd.isNullOrBlank()}; " +
-                        "videoMime=$videoMime; audioMime=$audioMime"
+                val entry = PlaybackStreamRegistry.resolve(uri)
+                    ?: throw IllegalArgumentException("Nieznany lub wygasły token strumienia YTFlow")
+                val streamDataSourceFactory = dataSourceFactoryFor(
+                    entry.requestUserAgent,
+                    entry.includeWebRequestHeaders
                 )
-                val streamDataSourceFactory = dataSourceFactoryFor(userAgent)
                 val streamMediaSourceFactory = DefaultMediaSourceFactory(streamDataSourceFactory)
 
+                val videoUrl = entry.videoUrl
+                val audioUrl = entry.audioUrl
+                if (audioUrl == null) {
+                    PlaybackDiagnostics.record(
+                        "MEDIA3",
+                        "Creating HTTP source; host=${Uri.parse(videoUrl).host}; mime=${entry.videoMimeType ?: "auto"}; " +
+                            "customUA=${!entry.requestUserAgent.isNullOrBlank()}; webHeaders=${entry.includeWebRequestHeaders}"
+                    )
+                    val sourceItem = mediaItem.buildUpon()
+                        .setUri(videoUrl)
+                        .apply { entry.videoMimeType?.takeIf { it.isNotBlank() }?.let { setMimeType(it) } }
+                        .build()
+                    return dashSourceOrProgressive(
+                        streamDataSourceFactory,
+                        streamMediaSourceFactory,
+                        entry.videoDashManifest,
+                        videoUrl,
+                        sourceItem
+                    )
+                }
+
+                PlaybackDiagnostics.record(
+                    "MEDIA3",
+                    "Creating merged native InnerTube source; videoHost=${Uri.parse(videoUrl).host}; audioHost=${Uri.parse(audioUrl).host}; " +
+                        "videoDash=${!entry.videoDashManifest.isNullOrBlank()}; audioDash=${!entry.audioDashManifest.isNullOrBlank()}; " +
+                        "videoMime=${entry.videoMimeType}; audioMime=${entry.audioMimeType}; webHeaders=${entry.includeWebRequestHeaders}"
+                )
                 val videoItem = mediaItem.buildUpon()
                     .setUri(videoUrl)
-                    .apply { videoMime?.takeIf { it.isNotBlank() }?.let { setMimeType(it) } }
+                    .apply { entry.videoMimeType?.takeIf { it.isNotBlank() }?.let { setMimeType(it) } }
                     .build()
                 val audioItem = androidx.media3.common.MediaItem.Builder()
                     .setUri(audioUrl)
-                    .apply { audioMime?.takeIf { it.isNotBlank() }?.let { setMimeType(it) } }
+                    .apply { entry.audioMimeType?.takeIf { it.isNotBlank() }?.let { setMimeType(it) } }
                     .build()
 
                 // Flow uses a local DASH MPD containing the Googlevideo initRange and indexRange
@@ -139,21 +163,27 @@ class PlaybackService : MediaSessionService() {
                 // response to Media3. Fall back to the old progressive source only if an MPD
                 // could not be generated or parsed.
                 val videoSource = dashSourceOrProgressive(
-                    streamDataSourceFactory, streamMediaSourceFactory, videoMpd, videoUrl, videoItem
+                    streamDataSourceFactory, streamMediaSourceFactory, entry.videoDashManifest, videoUrl, videoItem
                 )
                 val audioSource = dashSourceOrProgressive(
-                    streamDataSourceFactory, streamMediaSourceFactory, audioMpd, audioUrl, audioItem
+                    streamDataSourceFactory, streamMediaSourceFactory, entry.audioDashManifest, audioUrl, audioItem
                 )
                 android.util.Log.i(
                     "YTFlowPlayback",
-                    "Building merged TV_TIZEN source: videoDash=${!videoMpd.isNullOrBlank()}, " +
-                        "audioDash=${!audioMpd.isNullOrBlank()}, videoMime=$videoMime, audioMime=$audioMime"
+                    "Building merged native InnerTube source: videoDash=${!entry.videoDashManifest.isNullOrBlank()}, " +
+                        "audioDash=${!entry.audioDashManifest.isNullOrBlank()}, videoMime=${entry.videoMimeType}, audioMime=${entry.audioMimeType}"
                 )
                 return MergingMediaSource(true, true, videoSource, audioSource)
             }
         }
+        val audioAttributes = AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+            .build()
         val player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(mergedSourceFactory)
+            .setAudioAttributes(audioAttributes, /* handleAudioFocus = */ true)
+            .setHandleAudioBecomingNoisy(true)
             .build()
         player.addListener(object : androidx.media3.common.Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -194,8 +224,32 @@ class PlaybackService : MediaSessionService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        // Allow system media controllers (notifications, Bluetooth, WearOS) to control
+        // transport state, while preventing external packages from injecting media items.
+        val sessionCallback = object : MediaSession.Callback {
+            override fun onConnect(
+                session: MediaSession,
+                controller: MediaSession.ControllerInfo
+            ): MediaSession.ConnectionResult {
+                val isTrustedController =
+                    controller.packageName == packageName || controller.uid == Process.myUid()
+                if (isTrustedController) {
+                    return super.onConnect(session, controller)
+                }
+                val restrictedCommands = MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS
+                    .buildUpon()
+                    .remove(Player.COMMAND_SET_MEDIA_ITEM)
+                    .remove(Player.COMMAND_CHANGE_MEDIA_ITEMS)
+                    .build()
+                return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                    .setAvailablePlayerCommands(restrictedCommands)
+                    .build()
+            }
+        }
+
         mediaSession = MediaSession.Builder(this, player)
             .setSessionActivity(openPlayerPendingIntent)
+            .setCallback(sessionCallback)
             .build()
     }
 

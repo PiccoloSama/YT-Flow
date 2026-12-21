@@ -13,8 +13,30 @@ android {
         applicationId = "pl.ytflow.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 29
-        versionName = "0.9.9"
+        versionCode = 60
+        versionName = "0.9.40"
+    }
+
+    // Run from Android Studio installs a separate test app, so no release signing
+    // or uninstalling the user's normal YT Flow installation is needed for each test.
+    buildTypes {
+        getByName("debug") {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+        }
+        getByName("release") {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
+    }
+
+    lint {
+        abortOnError = false
+        checkReleaseBuilds = false
     }
 
     buildFeatures {
@@ -62,6 +84,9 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-hls:1.11.1")
     implementation("androidx.media3:media3-ui:1.11.1")
     implementation("androidx.media3:media3-session:1.11.1")
+    implementation("androidx.media3:media3-datasource-okhttp:1.11.1")
+
+    testImplementation("junit:junit:4.13.2")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

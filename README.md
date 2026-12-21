@@ -1,17 +1,29 @@
-# YT Flow 0.9.9 (test build)
+# YT Flow 0.9.40
 
-Unofficial experimental Android video player. This repository contains the complete source tree for the tested **0.9.9** build. It is not affiliated with YouTube, Google, Flow, or NewPipe.
+Unofficial experimental Android video player built with Kotlin, Jetpack Compose, Media3/ExoPlayer and NewPipeExtractor. This repository contains the complete source tree for **0.9.40**. It is not affiliated with YouTube, Google, Flow, or NewPipe.
 
 [Polska instrukcja](README_PL.md) · [Security notes](SECURITY.md) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [Changelog](CHANGELOG.md)
 
-## Features in 0.9.9
+## Features in 0.9.40
 
-- YouTube video discovery feed with thumbnails, titles, channel names and metadata.
-- Media3 playback with background playback and a compact in-app mini-player.
+- Multi-representation local DASH playback (up to 2160p 4K with hardware-friendly codec priority `avc1 > vp09 > av01`) backed by Media3 `OkHttpDataSource` and a shared `SharedHttpClient` pool.
+- Smart audio track selection (preferring original audio over AI auto-dubs) and manual audio track switching in player settings.
+- Playback speed presets (`0.5x`–`2x`), double-tap ±10 s seek gestures, single-video loop, related videos ("Up next") with autoplay, and YouTube link/share intent handling (`ACTION_VIEW` / `ACTION_SEND`).
+- Modular MVVM player architecture (`PlayerViewModel` + `StateFlow`), 29 JVM unit tests, R8/ProGuard `release` configuration, and GitHub Actions CI (`testDebugUnitTest` + `lintDebug`).
+
+- YouTube video discovery feed with rotating discovery queries, thumbnails, titles, channel names and metadata.
+- Media3 playback with background playback, a compact in-app mini-player and Android Picture-in-Picture. System PiP uses a video-only full-window PlayerView; dismissing the PiP window stops and clears the active media item.
 - On-video Play/Pause, 10-second backward/forward controls, and auto-hiding playback controls.
 - Video quality selection and fullscreen playback.
-- Made-for-Kids fallback using the unofficial `ANDROID_KIDS` InnerTube client, followed by the Flow-style `TV_TIZEN` fallback.
-- On-device playback diagnostics for troubleshooting.
+- Native InnerTube playback fallback tries `ANDROID_KIDS`, `VISIONOS`, an additional `ANDROID_VR` direct-format candidate, and `TV_TIZEN`.
+- The WebView fallback uses the official YouTube IFrame Player API; version 0.9.21 fixed iframe sizing, and 0.9.22 keeps the same WebView alive in an in-app mini-player when the user presses Back. The mini-player provides play/pause, expand, and close controls.
+- VISIONOS and ANDROID_VR requests retain their matching client User-Agent when Media3 fetches Googlevideo media; TV_TIZEN also carries its browser-family Origin/Referer/Sec-Fetch headers.
+- The TV_TIZEN source identifier is normalized so the first-frame watchdog and fallback state recognize the final native client correctly.
+- Progressive muxed MP4/WebM Kids streams are supported alongside separate adaptive video/audio tracks.
+- Search pagination using NewPipe continuation pages.
+- In-app playback diagnostics button, available even when audio plays but the video frame is missing; includes a fullscreen shortcut, Media3/surface snapshots, and WebView IFrame API events.
+- The WebView mini-player is in-app only. Background playback and system PiP are not guaranteed for the embedded YouTube fallback.
+- The direct-client ladder is an incremental extension only. The new ANDROID_VR candidate does not yet perform DroidGuard attestation, and this is not a port of Flow's full WEB/MWEB PO-token and SABR streaming subsystem.
 
 ## Build requirements
 
@@ -39,11 +51,11 @@ For macOS/Linux, run `./scripts/install-verified-gradle-wrapper.sh` and then `./
 
 1. Open the project root (the folder containing `settings.gradle.kts`) using **File → Open**.
 2. Wait for Gradle Sync to finish.
-3. Run the `app` configuration on an Android device/emulator.
-4. To create a test APK, choose **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
-5. Test the app before attaching the APK to a GitHub Release.
+3. In **Build → Select Build Variant**, keep `app` on the `debug` variant for routine testing.
+4. Select the device/emulator and press the green **Run ▶** button. Android Studio builds and installs `YT Flow Debug` (`pl.ytflow.app.debug`) automatically. It can sit alongside the normal `YT Flow` app; no release signing or uninstalling is required for each test.
+5. Use the `release` variant only when preparing a public APK. A release update to `pl.ytflow.app` must be signed with the same release key as the previously installed release.
 
-The application ID is `pl.ytflow.app`; the app version is `0.9.9` (versionCode `29`). To install updates over an existing installation, they must be signed with the same signing key. Never commit signing keys or passwords to this repository.
+The public application ID is `pl.ytflow.app`; the app version is `0.9.27` (versionCode `47`). The debug variant has the separate application ID `pl.ytflow.app.debug` and launcher name `YT Flow Debug`. Never commit signing keys or passwords to this repository.
 
 ## Network and privacy notes
 
@@ -55,4 +67,4 @@ The project is distributed under **GNU GPL v3.0**. It uses NewPipe Extractor (`G
 
 ## Test status
 
-The 0.9.9 APK was built and tested by the project maintainer on an Android emulator/device. The source-publication preparation changes only build tooling and documentation; they still need a clean Gradle Sync and APK rebuild before publishing a release asset.
+This source package has not been built or device-tested in this environment. The WebView mini-player retention, resize behavior, and existing iframe fix must be compiled and tested on an Android device. Complete the one-time Wrapper preparation, run Gradle Sync, build the APK and test the requested changes before publishing a release asset. The native fallback is intended to keep playback inside the existing Media3 service, so the in-app mini-player, background playback and PiP can continue to use the same session; this still requires on-device verification.
